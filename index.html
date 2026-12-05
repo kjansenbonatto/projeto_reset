@@ -4573,6 +4573,7 @@ function renderAction(c) {
       state.action = null;
       c.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('selected-positive','selected-challenging'));
     }
+    checarGratidoes();
   });
 
   // Inicializa gratidoes no state se necessário
@@ -4593,14 +4594,21 @@ function renderAction(c) {
 
 function checarGratidoes() {
   const g = state.gratidoes || ['','',''];
-  const ok = g[0].trim().length > 0 && g[1].trim().length > 0 && g[2].trim().length > 0;
+  const temGratidoes = g[0].trim().length > 0 && g[1].trim().length > 0 && g[2].trim().length > 0;
+  const temAcao = !!(state.action || (state.customAction || '').trim());
+  const ok = temGratidoes && temAcao; // sem ação escolhida o registro não é enviado
   const btn  = document.getElementById('btn-finish-action');
   const hint = document.getElementById('finish-hint');
   if (!btn) return;
   btn.disabled = !ok;
   btn.style.opacity = ok ? '1' : '0.35';
   btn.style.cursor  = ok ? 'pointer' : 'not-allowed';
-  if (hint) hint.style.display = ok ? 'none' : 'block';
+  if (hint) {
+    hint.style.display = ok ? 'none' : 'block';
+    hint.textContent = !temAcao && !temGratidoes ? 'Escolha uma ação e preencha as 3 gratidões para finalizar'
+      : !temAcao ? 'Escolha ou escreva uma ação para finalizar'
+      : 'Preencha as 3 gratidões para finalizar';
+  }
 }
 
 function selectAction(a) {
@@ -4611,6 +4619,7 @@ function selectAction(a) {
   event.currentTarget.classList.add('selected-' + state.mode);
   const ta = document.getElementById('ta-action');
   if (ta) ta.value = '';
+  checarGratidoes();
 }
 
 function finish() {
