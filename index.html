@@ -3550,7 +3550,7 @@ function restoreState() {
     if (!raw) return false;
     const saved = JSON.parse(raw);
     // Só restaura se estava no meio de um fluxo válido (step entre 1 e 6)
-    const stepsValidos = [1, 2, 3, 3.5, 3.6, 3.8, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 5, 5.5, 6];
+    const stepsValidos = [1, 2, 3, 3.5, 3.6, 3.8, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 5, 5.5, 6, 6.5];
     if (!saved || !stepsValidos.includes(saved.step)) return false;
     if (!saved.mode) return false; // precisa ter modo definido
     // Garante que campos essenciais existam
@@ -3933,6 +3933,7 @@ function render() {
     else if (s === 5)   renderNeed(c);
     else if (s === 5.5) renderPastReread(c);
     else if (s === 6)   renderAction(c);
+    else if (s === 6.5) renderGratidao(c);
     else                renderComplete(c);
   } catch(err) {
     console.error('render() erro no step', s, err);
@@ -3951,7 +3952,7 @@ function render() {
 function updateProgress() {
   const fill = document.getElementById('progress-fill');
   // mapeamos os steps para 0–100%
-  const stepMap = { 0:0, 1:10, 2:20, 3:30, 3.5:35, 3.6:37, 3.8:40, 4.1:48, 4.2:56, 4.3:62, 4.4:68, 4.5:74, 4.7:78, 5:82, 5.5:86, 6:90, 7:100 };
+  const stepMap = { 0:0, 1:10, 2:20, 3:30, 3.5:35, 3.6:37, 3.8:40, 4.1:48, 4.2:56, 4.3:62, 4.4:68, 4.5:74, 4.7:78, 5:82, 5.5:86, 6:90, 6.5:95, 7:100 };
   const pct = stepMap[state.step] !== undefined ? stepMap[state.step] : 100;
   fill.style.width = pct + '%';
   fill.style.background = state.mode === 'positive' ? green() : orange();
@@ -4463,10 +4464,15 @@ function renderPastReread(c) {
 
 function repetirAcaoPassada() {
   if (state.pastEntry && state.pastEntry.action) {
-    state.action = state.pastEntry.action;
-    state.customAction = '';
+    const antiga = state.pastEntry.action;
+    // Se a ação não está na lista de sugestões, mostra no campo "escreva a sua"
+    const sugestoes = [needKey(), needKey2()].filter(Boolean)
+      .flatMap(n => getActions(state.mode, state.emotion, n));
+    const naLista = sugestoes.includes(antiga);
+    state.action = naLista ? antiga : null;
+    state.customAction = naLista ? '' : antiga;
   }
-  finish();
+  goTo(6.5);
 }
 
 // Monta badge de avaliação da comunidade para uma ação
@@ -4529,8 +4535,6 @@ function renderAction(c) {
     `;
   }
 
-  const g = state.gratidoes || ['', '', ''];
-
   c.innerHTML = `
     ${dot(5)}
     <h2 class="card-title">O que posso fazer hoje por mim?</h2>
@@ -4543,24 +4547,11 @@ function renderAction(c) {
     <p class="card-sub" style="margin-top:14px;margin-bottom:6px">Ou escreva a sua:</p>
     <textarea id="ta-action" placeholder="Hoje eu vou…" style="min-height:60px">${state.customAction}</textarea>
 
-    <!-- Gratidão -->
-    <div style="
-      margin-top:24px;
-      border-top:1px solid var(--border-subtle);
-      padding-top:20px;
-    ">
-      <p style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:${accent()};font-family:'Poppins',sans-serif;font-weight:500;margin-bottom:6px;">Gratidão</p>
-      <p class="card-sub" style="margin-bottom:16px;font-style:italic">Como último passo do seu reset, anote 3 coisas específicas pelas quais você é grata hoje. Quanto mais específica, mais poderoso.</p>
-      <textarea id="ta-grat-1" class="ta-grat" placeholder="1. Sou grata por…" style="min-height:52px;margin-bottom:8px">${g[0]}</textarea>
-      <textarea id="ta-grat-2" class="ta-grat" placeholder="2. Sou grata por…" style="min-height:52px;margin-bottom:8px">${g[1]}</textarea>
-      <textarea id="ta-grat-3" class="ta-grat" placeholder="3. Sou grata por…" style="min-height:52px;margin-bottom:0">${g[2]}</textarea>
-    </div>
-
-    <button class="btn-finish" id="btn-finish-action" style="background:${accent()};margin-top:20px;opacity:0.35;cursor:not-allowed" disabled onclick="finish()">
-      ${isPos ? 'Celebrar esse momento ✨' : 'Registrar e cuidar de mim →'}
+    <button class="btn-finish" id="btn-next-action" style="background:${accent()};margin-top:20px" onclick="goTo(6.5)">
+      Próximo →
     </button>
-    <p id="finish-hint" style="font-size:11px;color:var(--text-tertiary);font-family:'Poppins',sans-serif;text-align:center;margin-top:6px;margin-bottom:4px">
-      Preencha as 3 gratidões para finalizar
+    <p id="action-hint" style="font-size:11px;color:var(--text-tertiary);font-family:'Poppins',sans-serif;text-align:center;margin-top:6px;margin-bottom:4px">
+      Escolha ou escreva uma ação para continuar
     </p>
     <div class="nav-row" style="margin-top:6px">
       <button class="btn-back" onclick="goTo(5)">← Voltar</button>
@@ -4573,8 +4564,50 @@ function renderAction(c) {
       state.action = null;
       c.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('selected-positive','selected-challenging'));
     }
-    checarGratidoes();
+    checarAcao();
   });
+
+  checarAcao();
+}
+
+function temAcaoEscolhida() {
+  return !!(state.action || (state.customAction || '').trim());
+}
+
+function checarAcao() {
+  const ok = temAcaoEscolhida();
+  const btn  = document.getElementById('btn-next-action');
+  const hint = document.getElementById('action-hint');
+  if (!btn) return;
+  btn.disabled = !ok;
+  btn.style.opacity = ok ? '1' : '0.35';
+  btn.style.cursor  = ok ? 'pointer' : 'not-allowed';
+  if (hint) hint.style.display = ok ? 'none' : 'block';
+}
+
+// ── STEP 6.5 — Gratidão ──────────────────────────────
+function renderGratidao(c) {
+  const isPos = state.mode === 'positive';
+  const g = state.gratidoes || ['', '', ''];
+
+  c.innerHTML = `
+    ${dot(5)}
+    <h2 class="card-title">Gratidão</h2>
+    <p class="card-sub" style="margin-bottom:16px;font-style:italic">Como último passo do seu reset, anote 3 coisas específicas pelas quais você é grata hoje. Quanto mais específica, mais poderoso.</p>
+    <textarea id="ta-grat-1" class="ta-grat" placeholder="1. Sou grata por…" style="min-height:52px;margin-bottom:8px">${g[0]}</textarea>
+    <textarea id="ta-grat-2" class="ta-grat" placeholder="2. Sou grata por…" style="min-height:52px;margin-bottom:8px">${g[1]}</textarea>
+    <textarea id="ta-grat-3" class="ta-grat" placeholder="3. Sou grata por…" style="min-height:52px;margin-bottom:0">${g[2]}</textarea>
+
+    <button class="btn-finish" id="btn-finish-action" style="background:${accent()};margin-top:20px;opacity:0.35;cursor:not-allowed" disabled onclick="finish()">
+      ${isPos ? 'Celebrar esse momento ✨' : 'Registrar e cuidar de mim →'}
+    </button>
+    <p id="finish-hint" style="font-size:11px;color:var(--text-tertiary);font-family:'Poppins',sans-serif;text-align:center;margin-top:6px;margin-bottom:4px">
+      Preencha as 3 gratidões para finalizar
+    </p>
+    <div class="nav-row" style="margin-top:6px">
+      <button class="btn-back" onclick="goTo(6)">← Voltar</button>
+    </div>
+  `;
 
   // Inicializa gratidoes no state se necessário
   if (!state.gratidoes) state.gratidoes = ['', '', ''];
@@ -4585,6 +4618,7 @@ function renderAction(c) {
     if (!el) return;
     el.addEventListener('input', e => {
       state.gratidoes[idx] = e.target.value;
+      persistState();
       checarGratidoes();
     });
   });
@@ -4595,8 +4629,7 @@ function renderAction(c) {
 function checarGratidoes() {
   const g = state.gratidoes || ['','',''];
   const temGratidoes = g[0].trim().length > 0 && g[1].trim().length > 0 && g[2].trim().length > 0;
-  const temAcao = !!(state.action || (state.customAction || '').trim());
-  const ok = temGratidoes && temAcao; // sem ação escolhida o registro não é enviado
+  const ok = temGratidoes && temAcaoEscolhida(); // sem ação o registro não é enviado
   const btn  = document.getElementById('btn-finish-action');
   const hint = document.getElementById('finish-hint');
   if (!btn) return;
@@ -4605,8 +4638,7 @@ function checarGratidoes() {
   btn.style.cursor  = ok ? 'pointer' : 'not-allowed';
   if (hint) {
     hint.style.display = ok ? 'none' : 'block';
-    hint.textContent = !temAcao && !temGratidoes ? 'Escolha uma ação e preencha as 3 gratidões para finalizar'
-      : !temAcao ? 'Escolha ou escreva uma ação para finalizar'
+    hint.textContent = temGratidoes ? 'Volte e escolha uma ação para finalizar'
       : 'Preencha as 3 gratidões para finalizar';
   }
 }
@@ -4619,7 +4651,9 @@ function selectAction(a) {
   event.currentTarget.classList.add('selected-' + state.mode);
   const ta = document.getElementById('ta-action');
   if (ta) ta.value = '';
-  checarGratidoes();
+  state.customAction = '';
+  persistState();
+  checarAcao();
 }
 
 function finish() {
